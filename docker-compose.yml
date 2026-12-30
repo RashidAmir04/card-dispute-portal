@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: disputes
+      POSTGRES_USER: disputes
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "disputes"]
+      interval: 5s
+      retries: 10
+  triage-service:
+    build: ./triage-service
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  dispute-service:
+    build: ./dispute-service
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      DB_URL: jdbc:postgresql://db:5432/disputes
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      TRIAGE_URL: http://triage-service:8081
+      SF_DOMAIN: ${SF_DOMAIN:-}
+      SF_CLIENT_ID: ${SF_CLIENT_ID:-}
+      SF_CLIENT_SECRET: ${SF_CLIENT_SECRET:-}
+    depends_on:
+      db: { condition: service_healthy }
+      triage-service: { condition: service_started }
+  frontend:
+    build: ./frontend
+    ports: ["5173:80"]
+    depends_on: [dispute-service]
+volumes:
+  pgdata:
